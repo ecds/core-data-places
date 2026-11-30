@@ -30,6 +30,8 @@ import { useSearchConfig } from '@apps/search/SearchConfigContext';
 import { useRuntimeConfig } from '@peripleo/peripleo';
 import { omitExcluded } from '@utils/exclusions';
 import { getIiifOriginal, getPhotoUrl } from '@utils/photos';
+import { firstImage, groupMedia } from '@utils/media';
+import { AudioItem, EmbedItem, embedHeading, mediaLabels, VideoItem } from '@components/MediaPlayers';
 
 // The IIIF viewer loads when a visitor opens the place's gallery (see
 // @components/MediaGallery), and the media thumbnails (Clover's, which bring
@@ -212,8 +214,11 @@ const { data: { people = [] } = {}, loading: peopleLoading } = useLoader(onLoadP
         return '/placeholder.png'
       }
       
-      if (mediaContents.length > 0) {
-        return mediaContents[0].content_preview_url
+      // The first picture: an audio file or a tour has no preview.
+      const picture = firstImage(mediaContents);
+
+      if (picture) {
+        return picture.content_preview_url
       }
 
       // The record's own photo field. Read from the record as loaded: the
@@ -322,6 +327,49 @@ const { data: { people = [] } = {}, loading: peopleLoading } = useLoader(onLoadP
       title
     }];
   }, [collection]);
+
+  /**
+   * Media that aren't pictures (audio, video, tours on other sites), each
+   * kind as a list of its players. Pictures are the gallery above.
+   */
+  const relatedPlayers = useMemo(() => {
+    const groups = groupMedia(mediaContents);
+    const labels = mediaLabels(t);
+    const lists = [];
+
+    const kinds = _.uniq(groups.embeds.map(({ embed }) => embed.kind));
+    _.each(kinds, (kind) => {
+      const embeds = groups.embeds.filter(({ embed }) => embed.kind === kind);
+
+      lists.push({
+        items: embeds,
+        renderItem: ({ item, embed }) => (
+          <li className='px-6 py-3' key={item.uuid}>
+            <EmbedItem item={item} embed={embed} labels={labels} />
+          </li>
+        ),
+        title: embedHeading(labels, embeds[0].embed)
+      });
+    });
+
+    if (groups.video.length) {
+      lists.push({
+        items: groups.video,
+        renderItem: (item) => <VideoItem className='px-6 py-3' item={item} key={item.uuid} labels={labels} />,
+        title: labels.video
+      });
+    }
+
+    if (groups.audio.length) {
+      lists.push({
+        items: groups.audio,
+        renderItem: (item) => <AudioItem className='px-6 py-3' item={item} key={item.uuid} labels={labels} />,
+        title: labels.audio
+      });
+    }
+
+    return lists;
+  }, [mediaContents, t]);
 
   /**
    * Memo-izes the name.
@@ -476,6 +524,7 @@ const { data: { people = [] } = {}, loading: peopleLoading } = useLoader(onLoadP
     if(!exclude.includes('relatedItems')) ret = ret.concat(relatedItems);
     if(!exclude.includes('relatedOrganizations')) ret = ret.concat(relatedOrganizations);
     if(!exclude.includes('relatedManifest')) ret = ret.concat(relatedManifest);
+    if(!exclude.includes('relatedManifest')) ret = ret.concat(relatedPlayers);
     if(!exclude.includes('relatedPeople')) ret = ret.concat(relatedPeople);
     if(!exclude.includes('relatedPlaces')) ret = ret.concat(relatedPlaces);
     if(!exclude.includes('relatedTaxonomies')) ret = ret.concat(relatedTaxonomies);

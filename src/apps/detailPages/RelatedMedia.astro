@@ -1,6 +1,11 @@
 ---
 import MediaContents from '@apps/detailPages/MediaContents';
+import { getTranslations } from '@backend/i18n';
+import MediaPlayers, { mediaLabels } from '@components/MediaPlayers';
 import ServiceFactory from '@services/coreData/factory';
+import { groupMedia, hasPlayableMedia } from '@utils/media';
+import { recordCollection } from '@utils/recordGallery';
+import { publicOrigin } from '@utils/sitemap';
 
 interface Props {
   model: string;
@@ -10,8 +15,24 @@ interface Props {
 const { model, uuid } = Astro.props;
 
 const service = ServiceFactory.getService(model);
-const manifests = await service.getRelatedManifests(uuid);
+
+// Pictures go to the IIIF viewer; audio, video and tours get players of
+// their own (a record's media aren't all pictures).
+const [manifests, media] = await Promise.all([
+  recordCollection(service, model, uuid, publicOrigin(Astro.request)).catch(() => null),
+  service.getRelatedMedia(uuid).then((data: any) => data?.mediaContents || []).catch(() => [])
+]);
+
+const playable = hasPlayableMedia(groupMedia(media));
+const { t } = playable ? await getTranslations(Astro.currentLocale) : { t: null };
 ---
+{ playable && (
+  <MediaPlayers
+    client:load
+    labels={mediaLabels(t)}
+    media={media}
+  />
+)}
 {manifests && manifests?.items?.length > 0 && (
   <MediaContents
     client:only='react'

@@ -583,6 +583,14 @@
     "tinaLabel": "Open the embedded view on its host",
     "defaultValue": "Open on {{provider}}"
   },
+  "audio": {
+    "tinaLabel": "Audio heading",
+    "defaultValue": "Audio"
+  },
+  "transcript": {
+    "tinaLabel": "Transcript of an audio or video file",
+    "defaultValue": "Transcript"
+  },
   "topics": {
     "tinaLabel": "Topics page title",
     "defaultValue": "Topics"

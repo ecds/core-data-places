@@ -1,3 +1,4 @@
+import { firstImage } from '@utils/media';
 import ServiceFactory from '@services/coreData/factory';
 import { CoreData as CoreDataUtils } from '@performant-software/core-data/ssr';
 import { getAtlasConfig } from '@atlas/server';
@@ -26,11 +27,8 @@ export const getDetailPagePaths = async (model: Models) => {
 };
 
 export const getCoverImage = (mediaContents?: any[]) => {
-  if (mediaContents && mediaContents.length > 0) {
-    return mediaContents[0].content_iiif_url
-  }
-
-  return null
+  // The first picture: an audio file or a tour has no image to show.
+  return firstImage(mediaContents)?.content_iiif_url || null
 }
 
 export const getDisplayFields = (record: any, fields: { label: string, uuid: string }[]) => {
