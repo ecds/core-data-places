@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assetRetry } from './assetRetry.mjs';
 import { isPublicFile } from './publicFiles.mjs';
 
 /**
@@ -13,6 +14,8 @@ import { isPublicFile } from './publicFiles.mjs';
  * API routes, other files) goes to Astro unchanged. A proxy in front can
  * still compress pages; this makes the big scripts small without one. Map
  * styles and the icon sprite are readable from any site (publicFiles.mjs).
+ * A built asset this version doesn't have is asked for again, in case the
+ * load balancer reaches a version that does (assetRetry.mjs).
  *
  *   HOST=0.0.0.0 PORT=4321 node scripts/serve.mjs
  */
@@ -64,6 +67,15 @@ const server = http.createServer((req, res) => {
   // publicFiles.mjs); Astro's static handler keeps headers set here.
   if (isPublicFile(new URL(req.url, 'http://localhost').pathname)) {
     res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+
+  // Mid-deploy, another version may have the file: have the browser ask again.
+  const retry = assetRetry(req, CLIENT);
+
+  if (retry) {
+    res.writeHead(307, { Location: retry, 'Cache-Control': 'no-store' });
+    res.end();
+    return;
   }
 
   const asset = precompressed(req);

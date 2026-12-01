@@ -54,3 +54,7 @@ tmp/
 /playwright/.cache/
 /playwright/.auth/
 .gstack/
+
+# the running version's assets, fetched by the deploy workflow
+previous-assets/
+previous-assets.json

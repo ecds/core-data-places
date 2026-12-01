@@ -36,6 +36,11 @@ COPY . .
 ENV NODE_ENV=production
 RUN npm run build:server
 
+# Keep the last versions' assets beside this build's, so a page the previous
+# version served can still load its scripts from this one. The deploy
+# workflow puts them in previous-assets/; without it this does nothing.
+RUN node scripts/keepPreviousAssets.mjs
+
 # Slim node_modules now that the build is done — the standalone server loads
 # none of this. The Netlify adapter exists only for the (unused) Netlify build
 # path. (netlify-cli is no longer a dependency at all: ~840 MB, and its old
@@ -68,6 +73,7 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/scripts/serve.mjs ./scripts/serve.mjs
+COPY --from=build /app/scripts/assetRetry.mjs ./scripts/assetRetry.mjs
 COPY --from=build /app/scripts/publicFiles.mjs ./scripts/publicFiles.mjs
 
 EXPOSE 8080

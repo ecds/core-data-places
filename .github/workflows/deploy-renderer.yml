@@ -88,6 +88,22 @@ jobs:
         if: steps.ready.outputs.ok == 'true'
         uses: aws-actions/amazon-ecr-login@v2
 
+      # A page the running version served names that version's scripts. Copy
+      # them (and its list of what it was keeping) beside the build, which
+      # adds them to the new image: scripts/keepPreviousAssets.mjs. A first
+      # deploy, or a failed pull, builds without them.
+      - name: Fetch the running version's assets
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          mkdir -p previous-assets
+          if docker pull -q $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG; then
+            docker create --name previous $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG > /dev/null
+            docker cp previous:/app/dist/client/_astro/. previous-assets/ || true
+            docker cp previous:/app/dist/kept-assets.json previous-assets.json || true
+            docker rm previous > /dev/null
+          fi
+          echo "$(find previous-assets -type f | wc -l) file(s) from the running version"
+
       - name: Build Docker image
         if: steps.ready.outputs.ok == 'true'
         run: |
