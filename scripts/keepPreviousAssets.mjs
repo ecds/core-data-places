@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
  * deploy, or a page loaded while both versions are taking requests. The
  * scripts answer 404 and the page stays blank.
  *
- * The deploy workflow copies the running image's assets, and its list of
+ * The deploy workflow puts the running version's assets, and its list of
  * what it was keeping, beside the build (previous-assets/, previous-assets.json).
  * This adds those files to dist/client/_astro, for KEEP_DAYS from the build
  * that replaced them, and writes the new list (dist/kept-assets.json). The

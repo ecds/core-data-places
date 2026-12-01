@@ -19,6 +19,8 @@ on:
 permissions:
   id-token: write
   contents: read
+  # to fetch the assets the last deploy saved
+  actions: read
 
 env:
   ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
@@ -88,20 +90,27 @@ jobs:
         if: steps.ready.outputs.ok == 'true'
         uses: aws-actions/amazon-ecr-login@v2
 
-      # A page the running version served names that version's scripts. Copy
-      # them (and its list of what it was keeping) beside the build, which
-      # adds them to the new image: scripts/keepPreviousAssets.mjs. A first
-      # deploy, or a failed pull, builds without them.
+      # A page the running version served names that version's scripts. The
+      # last deploy saved them (and its list of what it was keeping) as an
+      # artifact; put them beside the build, which adds them to the new
+      # image: scripts/keepPreviousAssets.mjs. Without a saved copy (a first
+      # deploy, an expired artifact) the image is built without them.
       - name: Fetch the running version's assets
         if: steps.ready.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p previous-assets
-          if docker pull -q $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG; then
-            docker create --name previous $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG > /dev/null
-            docker cp previous:/app/dist/client/_astro/. previous-assets/ || true
-            docker cp previous:/app/dist/kept-assets.json previous-assets.json || true
-            docker rm previous > /dev/null
-          fi
+          mkdir -p previous-assets saved-assets
+          for run in $(gh run list --workflow deploy-renderer.yml --branch "${{ github.ref_name }}" \
+              --status success --limit 5 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$run" --name "renderer-assets-$IMAGE_TAG" --dir saved-assets 2> /dev/null; then
+              cp -R saved-assets/_astro/. previous-assets/
+              cp saved-assets/kept-assets.json previous-assets.json 2> /dev/null || true
+              echo "From run $run."
+              break
+            fi
+          done
+          rm -rf saved-assets
           echo "$(find previous-assets -type f | wc -l) file(s) from the running version"
 
       - name: Build Docker image
@@ -146,3 +155,24 @@ jobs:
             --cluster $ECS_CLUSTER \
             --service $ECS_SERVICE \
             --force-new-deployment
+
+      # For the next deploy: this version's assets, and the earlier ones it
+      # is keeping. Saved last, so the newest saved copy is the version
+      # that is running.
+      - name: Copy this version's assets out of the image
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          mkdir -p saved-assets
+          docker create --name built $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG > /dev/null
+          docker cp built:/app/dist/client/_astro saved-assets/_astro
+          docker cp built:/app/dist/kept-assets.json saved-assets/kept-assets.json
+          docker rm built > /dev/null
+
+      - name: Save this version's assets
+        if: steps.ready.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: renderer-assets-${{ env.IMAGE_TAG }}
+          path: saved-assets
+          retention-days: 90
+          include-hidden-files: true
